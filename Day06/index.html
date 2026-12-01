@@ -1,0 +1,780 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>EM Vesicle Counter - Day04</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    font-family: Arial, sans-serif;
+    background: #f3f6fa;
+    color: #263445;
+    margin: 0;
+    line-height: 1.6;
+}
+
+header {
+    background: #183153;
+    color: white;
+    text-align: center;
+    padding: 35px 20px;
+}
+
+header h1 {
+    margin-bottom: 5px;
+}
+
+main {
+    max-width: 950px;
+    margin: 30px auto;
+    padding: 30px;
+    background: white;
+    border-radius: 12px;
+    box-shadow: 0 4px 15px #00000015;
+}
+
+h2 {
+    color: #183153;
+    margin-top: 30px;
+}
+
+button {
+    background: #2563eb;
+    color: white;
+    border: none;
+    padding: 12px 20px;
+    border-radius: 7px;
+    cursor: pointer;
+    font-size: 15px;
+    margin: 5px 5px 5px 0;
+}
+
+button:hover {
+    background: #1d4ed8;
+}
+
+button:disabled {
+    background: #a0aec0;
+    cursor: not-allowed;
+}
+
+.secondary {
+    background: #64748b;
+}
+
+.secondary:hover {
+    background: #475569;
+}
+
+canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin-top: 15px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    cursor: crosshair;
+}
+
+input[type="range"] {
+    width: min(350px, 100%);
+    vertical-align: middle;
+}
+
+#result {
+    display: none;
+    background: #f0f7ff;
+    padding: 22px;
+    margin-top: 25px;
+    border-radius: 10px;
+}
+
+.stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin: 20px 0;
+}
+
+.stat {
+    flex: 1;
+    min-width: 140px;
+    background: white;
+    padding: 15px;
+    border-radius: 8px;
+    text-align: center;
+}
+
+.stat strong {
+    display: block;
+    font-size: 32px;
+    color: #183153;
+}
+
+.stat span {
+    font-size: 13px;
+    color: #64748b;
+}
+
+#finalCount {
+    color: #16803c;
+}
+
+.note {
+    color: #64748b;
+    font-size: 14px;
+}
+
+#status {
+    font-weight: bold;
+    margin-top: 12px;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <h1>EM Vesicle Counter</h1>
+    <p>Automatic Detection and Manual Correction</p>
+    <p>Day 04 - Python Course</p>
+</header>
+
+<main>
+
+<h2>Step 1 - Upload your TEM image</h2>
+
+<p>Select an electron microscopy image from your computer.</p>
+
+<input
+    type="file"
+    id="imageInput"
+    accept="image/png,image/jpeg,image/bmp,image/webp"
+>
+
+<h2>Step 2 - Select a carbon-grid hole</h2>
+
+<p>
+Click the center of the grid hole.
+Adjust the yellow circle so it fits inside the hole boundary.
+</p>
+
+<label for="radius">Hole radius (pixels):</label>
+
+<input
+    type="range"
+    id="radius"
+    min="20"
+    max="500"
+    value="105"
+>
+
+<strong id="radiusValue">105</strong>
+
+<p>
+    <label for="pixelSize">Pixel size (Å/pixel, optional):</label>
+    <input
+        type="number"
+        id="pixelSize"
+        min="0"
+        step="any"
+        placeholder="Leave blank to skip area metrics"
+    >
+</p>
+
+<canvas id="canvas"></canvas>
+
+<p>
+    <button id="analyzeButton" disabled>
+        Count Vesicles
+    </button>
+</p>
+
+<p id="status" role="status"></p>
+
+<section id="result">
+
+    <h2>Step 3 - Detection Results</h2>
+
+    <div class="stats">
+
+        <div class="stat">
+            <strong id="automaticCount">0</strong>
+            <span>Automatic count</span>
+        </div>
+
+        <div class="stat">
+            <strong id="addedCount">0</strong>
+            <span>Manually added</span>
+        </div>
+
+        <div class="stat">
+            <strong id="removedCount">0</strong>
+            <span>Manually removed</span>
+        </div>
+
+        <div class="stat">
+            <strong id="finalCount">0</strong>
+            <span>Final count</span>
+        </div>
+
+        <div class="stat">
+            <strong id="holeArea">—</strong>
+            <span>Hole area (µm²)</span>
+        </div>
+
+        <div class="stat">
+            <strong id="vesicleDensity">—</strong>
+            <span>Vesicle density (vesicles/µm²)</span>
+        </div>
+
+    </div>
+
+    <h2>Step 4 - Manual Correction</h2>
+
+    <p>
+        Green circles show automatic detections.
+        Red circles show manually added vesicles.
+    </p>
+
+    <p>
+        Choose a correction mode and click the image.
+    </p>
+
+    <button id="addModeButton">
+        Add Vesicle
+    </button>
+
+    <button id="removeModeButton" class="secondary">
+        Remove Detection
+    </button>
+
+    <button id="undoButton" class="secondary">
+        Undo
+    </button>
+
+    <button id="resetButton" class="secondary">
+        Reset Corrections
+    </button>
+
+    <p id="modeLabel">Current mode: Add Vesicle</p>
+
+    <canvas id="correctionCanvas"></canvas>
+
+    <p class="note">
+        Manual corrections should be checked against the
+        original TEM image. The automatic count is preliminary.
+    </p>
+
+</section>
+
+</main>
+
+<script>
+
+// --------------------------------------------------
+// HTML elements
+// --------------------------------------------------
+
+const imageInput = document.getElementById("imageInput");
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+const radiusSlider = document.getElementById("radius");
+const radiusValue = document.getElementById("radiusValue");
+const pixelSizeInput = document.getElementById("pixelSize");
+const statusText = document.getElementById("status");
+
+const analyzeButton = document.getElementById("analyzeButton");
+
+const correctionCanvas =
+    document.getElementById("correctionCanvas");
+
+const correctionCtx =
+    correctionCanvas.getContext("2d");
+
+const automaticCountElement =
+    document.getElementById("automaticCount");
+
+const addedCountElement =
+    document.getElementById("addedCount");
+
+const removedCountElement =
+    document.getElementById("removedCount");
+
+const finalCountElement =
+    document.getElementById("finalCount");
+
+const holeAreaElement = document.getElementById("holeArea");
+const vesicleDensityElement =
+    document.getElementById("vesicleDensity");
+
+const modeLabel = document.getElementById("modeLabel");
+
+
+// --------------------------------------------------
+// Application state
+// --------------------------------------------------
+
+let originalImage = new Image();
+let resultImage = new Image();
+
+let selectedFile = null;
+
+let centerX = null;
+let centerY = null;
+
+let automaticCount = 0;
+
+let manualVesicles = [];
+let removedPoints = [];
+
+let correctionHistory = [];
+
+let currentMode = "add";
+let analysisReady = false;
+
+
+// --------------------------------------------------
+// Draw original image and selected hole
+// --------------------------------------------------
+
+function drawOriginalImage() {
+
+    if (!originalImage.complete ||
+        !originalImage.naturalWidth) {
+        return;
+    }
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    ctx.drawImage(originalImage, 0, 0);
+
+    if (centerX !== null && centerY !== null) {
+
+        ctx.beginPath();
+
+        ctx.arc(
+            centerX,
+            centerY,
+            Number(radiusSlider.value),
+            0,
+            2 * Math.PI
+        );
+
+        ctx.strokeStyle = "yellow";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+    }
+}
+
+
+// --------------------------------------------------
+// Load uploaded image
+// --------------------------------------------------
+
+imageInput.addEventListener("change", function() {
+
+    selectedFile = imageInput.files[0];
+
+    centerX = null;
+    centerY = null;
+    analysisReady = false;
+
+    analyzeButton.disabled = true;
+
+    document.getElementById("result").style.display = "none";
+
+    if (!selectedFile) {
+        statusText.textContent = "";
+        return;
+    }
+
+    const url = URL.createObjectURL(selectedFile);
+
+    originalImage.onload = function() {
+
+        canvas.width = originalImage.naturalWidth;
+        canvas.height = originalImage.naturalHeight;
+
+        radiusSlider.max = Math.max(
+            originalImage.naturalWidth,
+            originalImage.naturalHeight
+        );
+
+        drawOriginalImage();
+
+        statusText.textContent =
+            "Image loaded. Click the center of a grid hole.";
+
+        URL.revokeObjectURL(url);
+    };
+
+    originalImage.onerror = function() {
+        statusText.textContent = "Could not load this image.";
+        URL.revokeObjectURL(url);
+    };
+
+    originalImage.src = url;
+});
+
+
+// --------------------------------------------------
+// Select grid-hole center
+// --------------------------------------------------
+
+canvas.addEventListener("click", function(event) {
+
+    if (!selectedFile || !originalImage.naturalWidth) {
+        return;
+    }
+
+    const rect = canvas.getBoundingClientRect();
+
+    centerX = Math.round(
+        (event.clientX - rect.left) *
+        canvas.width / rect.width
+    );
+
+    centerY = Math.round(
+        (event.clientY - rect.top) *
+        canvas.height / rect.height
+    );
+
+    analyzeButton.disabled = false;
+
+    drawOriginalImage();
+
+    // A changed selection invalidates the previous result
+    document.getElementById("result").style.display = "none";
+    analysisReady = false;
+});
+
+
+// --------------------------------------------------
+// Change selected hole radius
+// --------------------------------------------------
+
+radiusSlider.addEventListener("input", function() {
+
+    radiusValue.textContent = radiusSlider.value;
+
+    drawOriginalImage();
+
+    document.getElementById("result").style.display = "none";
+    analysisReady = false;
+});
+
+
+// --------------------------------------------------
+// Run automatic vesicle detection
+// --------------------------------------------------
+
+analyzeButton.addEventListener("click", async function() {
+
+    if (!selectedFile || centerX === null) {
+        alert("Upload an image and select a grid hole first.");
+        return;
+    }
+
+    const formData = new FormData();
+
+    formData.append("image", selectedFile);
+    formData.append("center_x", centerX);
+    formData.append("center_y", centerY);
+    formData.append("radius", radiusSlider.value);
+
+    statusText.textContent = "Analyzing TEM image...";
+    analyzeButton.disabled = true;
+
+    try {
+
+        const response = await fetch("/analyze", {
+            method: "POST",
+            body: formData
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(data.error || "Analysis failed");
+        }
+
+        automaticCount = data.count;
+
+        manualVesicles = [];
+        removedPoints = [];
+        correctionHistory = [];
+
+        analysisReady = false;
+
+        resultImage.onload = function() {
+
+            correctionCanvas.width = resultImage.naturalWidth;
+            correctionCanvas.height = resultImage.naturalHeight;
+
+            analysisReady = true;
+
+            drawCorrections();
+            updateCounts();
+
+            document.getElementById("result").style.display =
+                "block";
+
+            statusText.textContent = "Analysis complete.";
+        };
+
+        resultImage.onerror = function() {
+            statusText.textContent = "Could not display result.";
+        };
+
+        resultImage.src = data.image;
+
+    } catch (error) {
+
+        statusText.textContent = "Error: " + error.message;
+
+    } finally {
+
+        analyzeButton.disabled = false;
+    }
+});
+
+
+// --------------------------------------------------
+// Update counting results
+// --------------------------------------------------
+
+function updateCounts() {
+
+    automaticCountElement.textContent = automaticCount;
+
+    addedCountElement.textContent = manualVesicles.length;
+
+    removedCountElement.textContent = removedPoints.length;
+
+    const finalCount =
+        automaticCount +
+        manualVesicles.length -
+        removedPoints.length;
+
+    finalCountElement.textContent = finalCount;
+
+    updateAreaMetrics(finalCount);
+}
+
+
+function updateAreaMetrics(finalCount) {
+
+    const pixelSizeText = pixelSizeInput.value.trim();
+    const pixelSize = Number(pixelSizeText);
+
+    if (!pixelSizeText || !Number.isFinite(pixelSize) || pixelSize <= 0) {
+        holeAreaElement.textContent = "—";
+        vesicleDensityElement.textContent = "—";
+        return;
+    }
+
+    const radiusUm =
+        Number(radiusSlider.value) * pixelSize / 10000;
+    const holeAreaUm2 = Math.PI * radiusUm ** 2;
+    const density = finalCount / holeAreaUm2;
+
+    holeAreaElement.textContent =
+        holeAreaUm2.toLocaleString(undefined, {
+            maximumSignificantDigits: 4
+        });
+    vesicleDensityElement.textContent =
+        density.toLocaleString(undefined, {
+            maximumSignificantDigits: 4
+        });
+}
+
+
+pixelSizeInput.addEventListener("input", function() {
+    if (analysisReady) {
+        updateCounts();
+    }
+});
+
+
+// --------------------------------------------------
+// Draw correction image
+// --------------------------------------------------
+
+function drawCorrections() {
+
+    if (!analysisReady) return;
+
+    correctionCtx.clearRect(
+        0, 0,
+        correctionCanvas.width,
+        correctionCanvas.height
+    );
+
+    correctionCtx.drawImage(resultImage, 0, 0);
+
+    // Draw manually added vesicles in red
+    manualVesicles.forEach(point => {
+
+        correctionCtx.beginPath();
+
+        correctionCtx.arc(
+            point.x,
+            point.y,
+            8,
+            0,
+            2 * Math.PI
+        );
+
+        correctionCtx.strokeStyle = "red";
+        correctionCtx.lineWidth = 2;
+        correctionCtx.stroke();
+    });
+
+    // Mark requested removals with orange crosses
+    removedPoints.forEach(point => {
+
+        correctionCtx.strokeStyle = "orange";
+        correctionCtx.lineWidth = 3;
+
+        correctionCtx.beginPath();
+
+        correctionCtx.moveTo(point.x - 7, point.y - 7);
+        correctionCtx.lineTo(point.x + 7, point.y + 7);
+
+        correctionCtx.moveTo(point.x + 7, point.y - 7);
+        correctionCtx.lineTo(point.x - 7, point.y + 7);
+
+        correctionCtx.stroke();
+    });
+}
+
+
+// --------------------------------------------------
+// Correction modes
+// --------------------------------------------------
+
+document.getElementById("addModeButton")
+.addEventListener("click", function() {
+
+    currentMode = "add";
+    modeLabel.textContent = "Current mode: Add Vesicle";
+});
+
+document.getElementById("removeModeButton")
+.addEventListener("click", function() {
+
+    currentMode = "remove";
+    modeLabel.textContent = "Current mode: Remove Detection";
+});
+
+
+// --------------------------------------------------
+// Click image to correct count
+// --------------------------------------------------
+
+correctionCanvas.addEventListener("click", function(event) {
+
+    if (!analysisReady) return;
+
+    const rect = correctionCanvas.getBoundingClientRect();
+
+    const x = Math.round(
+        (event.clientX - rect.left) *
+        correctionCanvas.width / rect.width
+    );
+
+    const y = Math.round(
+        (event.clientY - rect.top) *
+        correctionCanvas.height / rect.height
+    );
+
+    // Only allow clicks inside selected hole
+    const distance = Math.hypot(
+        x - centerX,
+        y - centerY
+    );
+
+    if (distance >= Number(radiusSlider.value)) {
+        return;
+    }
+
+    // Save previous state for Undo
+    correctionHistory.push({
+        added: manualVesicles.map(p => ({...p})),
+        removed: removedPoints.map(p => ({...p}))
+    });
+
+    if (currentMode === "add") {
+
+        manualVesicles.push({x, y});
+
+    } else {
+
+        // Remove an existing manual addition first
+        const manualIndex = manualVesicles.findIndex(
+            p => Math.hypot(p.x - x, p.y - y) < 12
+        );
+
+        if (manualIndex >= 0) {
+
+            manualVesicles.splice(manualIndex, 1);
+
+        } else {
+
+            removedPoints.push({x, y});
+        }
+    }
+
+    drawCorrections();
+    updateCounts();
+});
+
+
+// --------------------------------------------------
+// Undo last correction
+// --------------------------------------------------
+
+document.getElementById("undoButton")
+.addEventListener("click", function() {
+
+    if (correctionHistory.length === 0) return;
+
+    const previous = correctionHistory.pop();
+
+    manualVesicles = previous.added;
+    removedPoints = previous.removed;
+
+    drawCorrections();
+    updateCounts();
+});
+
+
+// --------------------------------------------------
+// Reset manual corrections
+// --------------------------------------------------
+
+document.getElementById("resetButton")
+.addEventListener("click", function() {
+
+    manualVesicles = [];
+    removedPoints = [];
+    correctionHistory = [];
+
+    drawCorrections();
+    updateCounts();
+});
+
+</script>
+
+</body>
+</html>
